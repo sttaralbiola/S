@@ -23,11 +23,23 @@ SPIN_CHECKS = 24    # watchdog checks (2^20 VM steps each) without environment a
 
 
 def patch_spin(src):
-    """Spin watchdog (envlog's --cfg spin): every VM dispatch loop head counts
-    steps in __SPIN.n and calls __SPIN.f() every __SPIN.step of them. Table
-    operations only, plus that rare call (no locals: see patch_entries)."""
-    return re.sub(r"while true do (?:local )?[A-Za-z_]+(?:,[A-Za-z_]+)*=\s*\(?[A-Za-z_]+\[[A-Za-z_]+\]\)?;",
-                  lambda m: m.group(0) + "__SPIN.n=__SPIN.n+1;if __SPIN.n>=__SPIN.step then __SPIN.f()end;", src)
+    """Watch VM dispatch heads in both while-true and repeat-until-false loops.
+
+    Luraph v14.8/v14.9 can emit the dispatcher as
+    `repeat local op=(OPS[pc]); ... until false`. The previous while-only
+    patch left that loop invisible to envlog's heartbeat watchdog, so a
+    dynamic loadstring chunk could stall before it was returned to the driver.
+    Keep the injected code table-only and local-free to preserve VM stack shape.
+    """
+    hook = "__SPIN.n=__SPIN.n+1;if __SPIN.n>=__SPIN.step then __SPIN.f()end;"
+    lhs_rhs = (
+        r"(?:local\\s+)?[A-Za-z_]\\w*(?:\\s*,\\s*[A-Za-z_]\\w*)*"
+        r"\\s*=\\s*\\(?\\s*[A-Za-z_]\\w*\\s*\\[\\s*[A-Za-z_]\\w*\\s*\\]\\s*\\)?\\s*;"
+    )
+    src = re.sub(r"while\\s+true\\s+do\\s+" + lhs_rhs,
+                 lambda m: m.group(0) + hook, src)
+    return re.sub(r"repeat\\s+" + lhs_rhs,
+                  lambda m: m.group(0) + hook, src)
 
 
 def patch_chunk(src, tmpdir):
