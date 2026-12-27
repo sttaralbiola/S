@@ -1,25 +1,27 @@
 LURAPH DISCORD BOT — START HERE
 
-WINDOWS
-1. Install Python 3.10 or newer.
-2. Run setup.bat.
-3. Put your Discord bot token in .env after DISCORD_TOKEN=.
-4. Enable Presence Intent and Server Members Intent in the Discord Developer Portal.
-5. Run start.bat.
+RAILWAY
 
-HOSTING PANEL (LINUX)
-1. Upload this ZIP and extract it in the server's main folder.
-2. In Startup settings, set the Python/app file to host_start.py.
-3. Set the requirements file to requirements.txt.
-4. Add DISCORD_TOKEN in the host's environment variables.
-5. Enable Presence Intent and Server Members Intent.
-6. Start the server. The console will say whether Luau Linux tools were built successfully.
+1. Connect this GitHub repository to a Railway service.
+2. Railway detects Dockerfile automatically and builds the Linux Luau runtime tools.
+3. Add DISCORD_TOKEN in Railway > Service > Variables.
+4. Deploy. The Dockerfile runs python -u bot.py.
+5. Set the service healthcheck path to /health.
+6. To monitor with UptimeRobot, generate a Railway public domain and monitor https://YOUR-DOMAIN/health.
 
-For commands other than /help, set your Discord custom status to:
-Luraph v15.1 deobf https://discord.gg/w8ggDtsqe6
-User 1350114888940523635 and members with role 1387797482607739010 are exempt.
+COMMANDS
 
-This bot supports only Luraph v14.7, v14.8, v14.9, v15, and v15.1. v15.1 is VIP-only through /vipdeob and requires role 1387797482607739010. It needs bin/luau and bin/luau-ast on Linux. host_start.py tries to build them; the host must have git, CMake, g++, Python, and GitHub network access. If it cannot, ask the provider to supply those Linux tools.
+/deob — public Luraph v14.7, v14.8, v14.9, and v15
+/vipdeob — owner-only Luraph v15.1
+/detect — identify supported Luraph versions
+/get — fetch a public HTTP/HTTPS source URL
+/supported — list bundled engines
+/help — show command help
 
-Use /deob for public v14.7, v14.8, v14.9, or v15. Use /vipdeob for v15.1 (VIP role required). Use /detect to identify Luraph, /get to fetch a public URL, /supported for the version list, and /help for command details. The default input limit is 25 MiB (configure MAX_SOURCE_MB in the host panel, from 1 to 100). A run can take up to 14 minutes and needs enough host CPU/RAM; your hoster's upload and runtime caps still apply.
+ACCESS
 
+Commands are synced only to the configured Discord server and work only in the configured channel or a thread under it. There is no custom-status checker and no role-ID check. The configured owner user ID is the only account allowed to use /vipdeob and Luraph v15.1.
+
+The bot needs the bot and applications.commands OAuth2 scopes and permission to view the channel, send messages, embed links, and attach files. Presence and Server Members intents are not required.
+
+The default input cap is 25 MiB (set MAX_SOURCE_MB from 1 to 100). Processing can take up to 14 minutes and requires adequate CPU and RAM. Only inspect code you are authorized to analyze.

@@ -1,21 +1,24 @@
-HOSTING SETUP
+RAILWAY DEPLOYMENT
 
-1. Upload this ZIP to the host file manager and extract it in the server's main folder.
-2. In Startup settings, set the Python/app file to: host_start.py
-3. Set the requirements file to: requirements.txt
-4. Add DISCORD_TOKEN as an environment variable in the host panel.
-5. Enable Presence Intent and Server Members Intent in the Discord Developer Portal.
-6. Start the server and check its console.
+1. Create a Railway project and add a service from this GitHub repository.
+2. Railway detects the root Dockerfile automatically.
+3. Add DISCORD_TOKEN in the service Variables tab. Do not commit .env or your bot token.
+4. Deploy. The Dockerfile builds Linux Luau tools and starts: python -u bot.py
+5. Set the Railway healthcheck path to /health. The process listens on Railway's injected PORT variable.
+6. For UptimeRobot, generate a public domain in Settings > Networking and monitor https://YOUR-DOMAIN/health.
 
-LURAPH SUPPORT
-The public /deob command includes v14.7, v14.8, v14.9, and v15. Luraph v15.1 is VIP-only through /vipdeob and requires role 1387797482607739010. On Linux, Luraph also needs executable files bin/luau and bin/luau-ast. host_start.py attempts to build them if absent; the host must have git, CMake, g++, Python, and GitHub network access. If those requirements are unavailable, ask the hosting provider to provide Linux Luau tools. Windows .exe files cannot run on a Linux host.
+DISCORD ACCESS
 
-The bot accepts files up to 25 MiB by default and gives each Luraph run up to 14 minutes. Set MAX_SOURCE_MB in the host environment (1–100) to change the bot's input cap; the hoster's own upload cap still applies. Large scripts still depend on the host's CPU/RAM allocation, and the host may impose a shorter runtime limit. The engine allows up to 48 trace runs and 2,000 devirtualization rounds, stopping early when no more work is needed.
+- Commands are registered only in the configured server.
+- Commands work only in the configured channel and threads under it.
+- No custom-status check, presence intent, members intent, or Discord role ID is used.
+- Only the configured owner user ID may run /vipdeob and use Luraph v15.1.
+- Invite with bot and applications.commands scopes. Grant View Channel, Send Messages, Embed Links, and Attach Files.
 
-COMMAND ACCESS
-Commands are allowed in channels 1560018065112965150 and 1560787704537419776 and their threads. All replies are public. For commands other than /help, users must set the custom status phrase shown in .env.example or have the exempt role. User 1350114888940523635 and role 1387797482607739010 are exempt.
+ENGINE
 
-Set this custom status exactly: Luraph v15.1 deobf https://discord.gg/w8ggDtsqe6
+The public /deob command includes Luraph v14.7, v14.8, v14.9, and v15. The owner-only /vipdeob command runs v15.1. The Dockerfile compiles bin/luau and bin/luau-ast during image build. Local Linux hosts can build them with git, CMake, g++, and python build_luau.py --portable.
 
-Do not upload .env or share the bot token.
+Input is limited to 25 MiB by default (configure MAX_SOURCE_MB from 1 to 100). Each run may take up to 14 minutes and requires adequate CPU and memory. Host upload and execution limits still apply.
 
+Never upload .env or share the bot token.

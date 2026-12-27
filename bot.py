@@ -35,13 +35,10 @@ MAX_RESULT_BYTES = 20_000_000
 # Leave a little margin under Discord's interaction-token lifetime so the bot
 # can still post the result after a long-running job.
 TIMEOUT_SECONDS = 840
-REQUIRED_STATUS = "Luraph v15.1 deobf https://discord.gg/w8ggDtsqe6"
-REQUIRED_STATUS_MARKDOWN = "Luraph v15.1 deobf [https://discord.gg/w8ggDtsqe6](https://discord.gg/w8ggDtsqe6)"
-STATUS_BYPASS_USER_ID = 1350114888940523635
-VIP_ROLE_ID = 1387797482607739010
-STATUS_BYPASS_ROLE_ID = VIP_ROLE_ID
-ALLOWED_CHANNEL_IDS = frozenset({1560018065112965150, 1560787704537419776})
-REQUIRED_CHANNEL_ID = 1560787704537419776
+OWNER_USER_ID = 1503031728879702281
+GUILD_ID = 1470282357381533708
+ALLOWED_CHANNEL_ID = 1512068420760244405
+GUILD_OBJECT = discord.Object(id=GUILD_ID)
 EMBED_COLOR = discord.Color.from_rgb(0, 0, 0)
 VERSION_RE = re.compile(r"protected using Luraph Obfuscator v(14\.(?:7|8|9)|15(?:\.\d+)?)\b", re.I)
 
@@ -320,61 +317,30 @@ def run_engine(source: str, version: str) -> tuple[str, str]:
         return decoded, engine_log
 
 
-def status_is_allowed(user: discord.abc.User) -> bool:
-    if user.id == STATUS_BYPASS_USER_ID:
-        return True
-    if isinstance(user, discord.Member) and any(
-        role.id == STATUS_BYPASS_ROLE_ID for role in user.roles
-    ):
-        return True
-    activities = getattr(user, "activities", ())
-    custom_text = " ".join(
-        " ".join(filter(None, (
-            getattr(activity, "name", None),
-            getattr(activity, "state", None),
-        )))
-        for activity in activities
-        if isinstance(activity, discord.CustomActivity)
-    ).casefold()
-    # Require the configured status phrase and invite, ignoring case and
-    # repeated whitespace so Discord's text normalization does not break it.
-    normalized = " ".join(custom_text.split())
-    return REQUIRED_STATUS.casefold() in normalized
+def is_owner(user: discord.abc.User) -> bool:
+    return user.id == OWNER_USER_ID
 
 
-def is_allowed_command_channel(channel: discord.abc.GuildChannel | discord.Thread) -> bool:
+def is_allowed_command_channel(
+    channel: discord.abc.GuildChannel | discord.Thread,
+    guild_id: int | None,
+) -> bool:
+    if guild_id != GUILD_ID:
+        return False
     channel_id = getattr(channel, "id", None)
     parent_id = getattr(channel, "parent_id", None)
-    return channel_id in ALLOWED_CHANNEL_IDS or parent_id in ALLOWED_CHANNEL_IDS
+    return channel_id == ALLOWED_CHANNEL_ID or parent_id == ALLOWED_CHANNEL_ID
 
 
 async def require_command_channel(interaction: discord.Interaction) -> bool:
-    if not is_allowed_command_channel(interaction.channel):
+    if not is_allowed_command_channel(interaction.channel, interaction.guild_id):
         await interaction.response.send_message(
-            "Use bot commands in <#1560018065112965150> or <#1560787704537419776> "
-            "(or a thread in either channel).", ephemeral=False,
+            "Use bot commands in the configured server and channel "
+            "(or a thread inside that channel).",
+            ephemeral=True,
         )
         return False
     return True
-
-
-async def require_status(interaction: discord.Interaction) -> bool:
-    if not await require_command_channel(interaction):
-        return False
-    if status_is_allowed(interaction.user):
-        return True
-    # Prefer the guild's presence-cache copy as a second source. Depending on
-    # how Discord constructs the interaction payload, its embedded Member may
-    # not carry cached custom-status activities even when the presence intent
-    # is active.
-    cached_member = interaction.guild.get_member(interaction.user.id) if interaction.guild else None
-    if cached_member and status_is_allowed(cached_member):
-        return True
-    await interaction.response.send_message(
-        f"Set your Discord custom status to `{REQUIRED_STATUS}` to use this bot. "
-        "I need the Presence and Server Members intents enabled to read statuses.", ephemeral=False,
-    )
-    return False
 
 
 async def read_input(file: discord.Attachment | None, text: str | None,
@@ -422,7 +388,7 @@ def support_status(label: str) -> str:
     if normalized.startswith("luraph v14.7") or normalized.startswith("luraph v14.8") or normalized.startswith("luraph v14.9"):
         return "Supported by this bot."
     if normalized.startswith("luraph v15.1"):
-        return "VIP-only; use /vipdeob."
+        return "Owner-only; use /vipdeob."
     if normalized.startswith("luraph v15"):
         return "Supported by this bot."
     if "luraph v14" in normalized and "ambiguous" in normalized:
@@ -543,9 +509,6 @@ PUBLIC_ENGINE_OPTIONS = [
 VIP_ENGINE_OPTIONS = [("15.1", "Luraph 15.1")]
 
 
-def member_has_vip_role(user: discord.abc.User) -> bool:
-    return isinstance(user, discord.Member) and any(role.id == VIP_ROLE_ID for role in user.roles)
-
 
 def recommended_engine(label: str) -> str | None:
     normalized = label.casefold()
@@ -561,8 +524,8 @@ async def run_selected_deob(interaction: discord.Interaction, source: str, engin
         allowed = {name for name, _label in PUBLIC_ENGINE_OPTIONS + VIP_ENGINE_OPTIONS}
         if engine not in allowed:
             raise ValueError("That deobfuscator is not available.")
-        if engine == "15.1" and not member_has_vip_role(interaction.user):
-            raise ValueError("Luraph v15.1 is available only to members with the VIP role.")
+        if engine == "15.1" and not is_owner(interaction.user):
+            raise ValueError("Luraph v15.1 is reserved for the configured bot owner.")
         result, engine_log = await asyncio.to_thread(run_engine, source, engine)
         deob_failure = find_deobfuscation_failure(result, engine_log)
         if deob_failure:
@@ -607,8 +570,8 @@ class DeobEngineButton(discord.ui.Button):
         if self.engine not in dict(view.engine_options):
             await interaction.response.send_message("That engine is not available in this panel.", ephemeral=True)
             return
-        if self.engine == "15.1" and not member_has_vip_role(interaction.user):
-            await interaction.response.send_message("Luraph v15.1 is VIP-only.", ephemeral=True)
+        if self.engine == "15.1" and not is_owner(interaction.user):
+            await interaction.response.send_message("Luraph v15.1 is owner-only.", ephemeral=True)
             return
         view.stop()
         await interaction.response.defer(thinking=True, ephemeral=False)
@@ -645,39 +608,65 @@ class DeobEngineView(discord.ui.View):
 class DeobBot(commands.Bot):
     def __init__(self) -> None:
         intents = discord.Intents.default()
-        intents.members = True
-        intents.presences = True
         super().__init__(command_prefix=commands.when_mentioned, intents=intents, help_command=None)
+        self.health_server: asyncio.Server | None = None
+
+    async def _handle_health(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        status = "200 OK"
+        body = (
+            '{"status":"ok","discord_ready":'
+            + ("true" if self.is_ready() else "false")
+            + "}"
+        ).encode("utf-8")
+        try:
+            request_line = await asyncio.wait_for(reader.readline(), timeout=5)
+            request_parts = request_line.decode("latin-1", errors="replace").strip().split()
+            while True:
+                line = await asyncio.wait_for(reader.readline(), timeout=5)
+                if line in (b"", b"\\r\\n", b"\\n"):
+                    break
+            if (
+                len(request_parts) < 2
+                or request_parts[0].upper() != "GET"
+                or request_parts[1].split("?", 1)[0] != "/health"
+            ):
+                status = "404 Not Found"
+                body = b'{"error":"not found"}'
+
+            headers = (
+                f"HTTP/1.1 {status}\\r\\n"
+                "Content-Type: application/json; charset=utf-8\\r\\n"
+                f"Content-Length: {len(body)}\\r\\n"
+                "Connection: close\\r\\n\\r\\n"
+            ).encode("ascii")
+            writer.write(headers + body)
+            await writer.drain()
+        except (asyncio.TimeoutError, ConnectionError, OSError):
+            pass
+        finally:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except (ConnectionError, OSError):
+                pass
 
     async def setup_hook(self) -> None:
-        # Publish slash commands globally, then clear any stale guild-scoped
-        # commands left behind by earlier bot versions.
+        port = int(os.environ.get("PORT", "8080"))
+        self.health_server = await asyncio.start_server(
+            self._handle_health,
+            host="0.0.0.0",
+            port=port,
+        )
+        logging.info("Health endpoint listening on 0.0.0.0:%s/health", port)
+
+        # Sync an empty global command tree to clear old global commands,
+        # then register this bot's commands only in the configured server.
         await self.tree.sync()
-        try:
-            guild_ids: set[int] = set()
-            for channel_id in ALLOWED_CHANNEL_IDS:
-                try:
-                    channel = await self.fetch_channel(channel_id)
-                except discord.HTTPException:
-                    logging.warning("Could not fetch channel %s while clearing legacy commands.", channel_id)
-                    continue
-                if getattr(channel, "guild", None):
-                    guild_ids.add(channel.guild.id)
-            for guild_id in guild_ids:
-                guild = discord.Object(id=guild_id)
-                self.tree.clear_commands(guild=guild)
-                await self.tree.sync(guild=guild)
-            logging.info("Slash commands synced; removed stale guild-scoped commands.")
-        except Exception:
-            logging.exception("Could not finish slash-command synchronization.")
+        await self.tree.sync(guild=GUILD_OBJECT)
+        logging.info("Slash commands synced to guild %s.", GUILD_ID)
 
 
 bot = DeobBot()
-
-
-@bot.event
-async def on_ready() -> None:
-    await bot.change_presence(activity=discord.CustomActivity(name=REQUIRED_STATUS))
 
 
 async def prepare_deob_request(
@@ -722,28 +711,28 @@ async def prepare_deob_request(
         )
 
 
-@bot.tree.command(name="deob", description="Choose a public Luraph deobfuscator for a file, code, or URL.")
+@bot.tree.command(name="deob", description="Choose a public Luraph deobfuscator for a file, code, or URL.", guild=GUILD_OBJECT)
 @discord.app_commands.describe(file="Lua/Luau source file (up to configured limit)", code="Paste source code or a loadstring URL")
 async def deob_command(interaction: discord.Interaction, file: discord.Attachment | None = None, code: str | None = None) -> None:
-    if not await require_status(interaction):
+    if not await require_command_channel(interaction):
         return
     await prepare_deob_request(interaction, file, code, PUBLIC_ENGINE_OPTIONS)
 
 
-@bot.tree.command(name="vipdeob", description="VIP-only Luraph v15.1 deobfuscator.")
+@bot.tree.command(name="vipdeob", description="Owner-only Luraph v15.1 deobfuscator.", guild=GUILD_OBJECT)
 @discord.app_commands.describe(file="Lua/Luau source file (up to configured limit)", code="Paste source code or a loadstring URL")
 async def vipdeob_command(interaction: discord.Interaction, file: discord.Attachment | None = None, code: str | None = None) -> None:
-    if not member_has_vip_role(interaction.user):
-        await interaction.response.send_message("`/vipdeob` is available only to members with the VIP role.", ephemeral=True)
+    if not is_owner(interaction.user):
+        await interaction.response.send_message("`/vipdeob` is reserved for the configured bot owner.", ephemeral=True)
         return
-    if not await require_status(interaction):
+    if not await require_command_channel(interaction):
         return
     await prepare_deob_request(interaction, file, code, VIP_ENGINE_OPTIONS)
 
 
-@bot.tree.command(name="get", description="Fetch code from a public HTTP or HTTPS URL.")
+@bot.tree.command(name="get", description="Fetch code from a public HTTP or HTTPS URL.", guild=GUILD_OBJECT)
 async def get_command(interaction: discord.Interaction, url: str) -> None:
-    if not await require_status(interaction):
+    if not await require_command_channel(interaction):
         return
     await interaction.response.defer(ephemeral=False, thinking=True)
     try:
@@ -763,10 +752,10 @@ async def get_command(interaction: discord.Interaction, url: str) -> None:
         await interaction.followup.send("The fetch failed unexpectedly. Check the bot's server log.", ephemeral=False)
 
 
-@bot.tree.command(name="detect", description="Detect the obfuscator in a file, pasted code, or URL.")
+@bot.tree.command(name="detect", description="Detect the obfuscator in a file, pasted code, or URL.", guild=GUILD_OBJECT)
 @discord.app_commands.describe(file="Lua/Luau source file (up to configured limit)", code="Paste source code or a URL")
 async def detect_command(interaction: discord.Interaction, file: discord.Attachment | None = None, code: str | None = None) -> None:
-    if not await require_status(interaction):
+    if not await require_command_channel(interaction):
         return
     await interaction.response.defer(ephemeral=False, thinking=True)
     try:
@@ -782,9 +771,9 @@ async def detect_command(interaction: discord.Interaction, file: discord.Attachm
         await interaction.followup.send("Detection failed unexpectedly. Check the bot's server log.", ephemeral=False)
 
 
-@bot.tree.command(name="supported", description="List the Luraph versions available in this bot.")
+@bot.tree.command(name="supported", description="List the Luraph versions available in this bot.", guild=GUILD_OBJECT)
 async def supported_command(interaction: discord.Interaction) -> None:
-    if not await require_status(interaction):
+    if not await require_command_channel(interaction):
         return
     embed = discord.Embed(
         title="🧰 Supported Luraph versions",
@@ -793,7 +782,7 @@ async def supported_command(interaction: discord.Interaction) -> None:
         timestamp=discord.utils.utcnow(),
     )
     embed.add_field(name="Public", value="**v14.7** · **v14.8** · **v14.9** · **v15**", inline=False)
-    embed.add_field(name="VIP only", value="**v15.1** · use `/vipdeob` (role required)", inline=False)
+    embed.add_field(name="Owner only", value="**v15.1** · use `/vipdeob`", inline=False)
     embed.add_field(name="Input", value=f"Lua/Luau file, pasted source, or a loader URL. Maximum input size: {MAX_SOURCE_MB} MB.", inline=False)
     embed.add_field(name="Linux host requirement", value="The host needs `bin/luau` and `bin/luau-ast`. Start with `host_start.py` to build them if the host provides git, CMake, g++, and network access.", inline=False)
     embed.set_author(name="Lua Deobfuscator")
@@ -801,7 +790,7 @@ async def supported_command(interaction: discord.Interaction) -> None:
     await interaction.response.send_message(embed=embed, allowed_mentions=discord.AllowedMentions.none(), ephemeral=False)
 
 
-@bot.tree.command(name="help", description="Show the bot commands and what each one does.")
+@bot.tree.command(name="help", description="Show the bot commands and what each one does.", guild=GUILD_OBJECT)
 async def help_command(interaction: discord.Interaction) -> None:
     if not await require_command_channel(interaction):
         return
@@ -818,7 +807,7 @@ async def help_command(interaction: discord.Interaction) -> None:
     )
     embed.add_field(
         name="`/vipdeob` · VIP deobfuscator",
-        value="Run the Luraph v15.1 engine. Requires the VIP role.",
+        value="Run the Luraph v15.1 engine. Reserved for the configured bot owner.",
         inline=False,
     )
     embed.add_field(
@@ -841,7 +830,7 @@ async def help_command(interaction: discord.Interaction) -> None:
         value="Show this command list.",
         inline=False,
     )
-    embed.set_footer(text="Set the required custom status or get the exempt role to use commands other than /help.")
+    embed.set_footer(text="Commands are restricted to the configured server and channel. Luraph v15.1 is owner-only.")
     await interaction.response.send_message(embed=embed, allowed_mentions=discord.AllowedMentions.none(), ephemeral=False)
 
 

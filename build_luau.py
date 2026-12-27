@@ -73,8 +73,9 @@ def main():
                 "-DCMAKE_CXX_FLAGS_RELEASE=%s -DNDEBUG" % opt,
                 "-DCMAKE_EXE_LINKER_FLAGS=-static " + opt]
     run(cfg)
+    jobs = max(1, int(os.environ.get("LUAU_BUILD_JOBS", "2")))
     run(["cmake", "--build", build, "--config", "Release", "--target", "Luau.Repl.CLI", "Luau.Ast.CLI",
-         "--parallel"])
+         "--parallel", str(jobs)])
     suffix = ".exe" if os.name == "nt" else ""
     for name in ("luau", "luau-ast"):
         exe = name + suffix
