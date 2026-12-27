@@ -612,10 +612,13 @@ class DeobBot(commands.Bot):
         self.health_server: asyncio.Server | None = None
 
     async def _handle_health(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        status = "200 OK"
+        ready = self.is_ready()
+        status = "200 OK" if ready else "503 Service Unavailable"
         body = (
-            '{"status":"ok","discord_ready":'
-            + ("true" if self.is_ready() else "false")
+            '{"status":'
+            + ('"ok"' if ready else '"starting"')
+            + ',"discord_ready":'
+            + ("true" if ready else "false")
             + "}"
         ).encode("utf-8")
         try:
