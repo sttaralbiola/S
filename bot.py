@@ -623,7 +623,7 @@ class DeobBot(commands.Bot):
             request_parts = request_line.decode("latin-1", errors="replace").strip().split()
             while True:
                 line = await asyncio.wait_for(reader.readline(), timeout=5)
-                if line in (b"", b"\\r\\n", b"\\n"):
+                if line in (b"", b"\r\n", b"\n"):
                     break
             if (
                 len(request_parts) < 2
@@ -634,10 +634,10 @@ class DeobBot(commands.Bot):
                 body = b'{"error":"not found"}'
 
             headers = (
-                f"HTTP/1.1 {status}\\r\\n"
-                "Content-Type: application/json; charset=utf-8\\r\\n"
-                f"Content-Length: {len(body)}\\r\\n"
-                "Connection: close\\r\\n\\r\\n"
+                f"HTTP/1.1 {status}\r\n"
+                "Content-Type: application/json; charset=utf-8\r\n"
+                f"Content-Length: {len(body)}\r\n"
+                "Connection: close\r\n\r\n"
             ).encode("ascii")
             writer.write(headers + body)
             await writer.drain()
