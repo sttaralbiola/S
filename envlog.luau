@@ -2396,8 +2396,13 @@ E.loadstring = function(src, chunkname)
 		-- spin watchdog (see E.__SPIN): a chunk the driver never saw (the run
 		-- that would report it hung) gets its dispatch heads patched here
 		if CFG.spin and not (patched and R.find(patched, "__SPIN.n", 1, true)) then
+			local hook = "__SPIN.n=__SPIN.n+1;if __SPIN.n>=__SPIN.step then __SPIN.f()end;"
+			-- Luraph also uses repeat-until-false dispatchers, often with
+			-- parentheses around the opcode-array lookup: repeat local op=(OPS[pc]);
 			patched = R.gsub(patched or src, "while true do [%w_, ]-=[%a_][%w_]*%[[%a_][%w_]*%];",
-				"%0__SPIN.n=__SPIN.n+1;if __SPIN.n>=__SPIN.step then __SPIN.f()end;")
+				"%0" .. hook)
+			patched = R.gsub(patched, "repeat%s+[%w_, ]-=%s*%(?[%a_][%w_]*%[[%a_][%w_]*%]%)?%s*;",
+				"%0" .. hook)
 		end
 	end
 	local f, err = R.loadstring(patched or src, chunkname)
