@@ -33,12 +33,12 @@ def patch_spin(src):
     """
     hook = "__SPIN.n=__SPIN.n+1;if __SPIN.n>=__SPIN.step then __SPIN.f()end;"
     lhs_rhs = (
-        r"(?:local\\s+)?[A-Za-z_]\\w*(?:\\s*,\\s*[A-Za-z_]\\w*)*"
-        r"\\s*=\\s*\\(?\\s*[A-Za-z_]\\w*\\s*\\[\\s*[A-Za-z_]\\w*\\s*\\]\\s*\\)?\\s*;"
+        r"(?:local\s+)?[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*"
+        r"\s*=\s*\(?\s*[A-Za-z_]\w*\s*\[\s*[A-Za-z_]\w*\s*\]\s*\)?\s*;"
     )
-    src = re.sub(r"while\\s+true\\s+do\\s+" + lhs_rhs,
+    src = re.sub(r"while\s+true\s+do\s+" + lhs_rhs,
                  lambda m: m.group(0) + hook, src)
-    return re.sub(r"repeat\\s+" + lhs_rhs,
+    return re.sub(r"repeat\s+" + lhs_rhs,
                   lambda m: m.group(0) + hook, src)
 
 
