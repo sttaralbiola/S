@@ -784,7 +784,7 @@ async def supported_command(interaction: discord.Interaction) -> None:
     embed.add_field(name="Public", value="**v14.7** · **v14.8** · **v14.9** · **v15**", inline=False)
     embed.add_field(name="Owner only", value="**v15.1** · use `/vipdeob`", inline=False)
     embed.add_field(name="Input", value=f"Lua/Luau file, pasted source, or a loader URL. Maximum input size: {MAX_SOURCE_MB} MB.", inline=False)
-    embed.add_field(name="Linux host requirement", value="The host needs `bin/luau` and `bin/luau-ast`. Start with `host_start.py` to build them if the host provides git, CMake, g++, and network access.", inline=False)
+    embed.add_field(name="Runtime", value="Railway builds `bin/luau` and `bin/luau-ast` during the Docker image build. Other Linux hosts need git, CMake, g++, and `python build_luau.py --portable`.", inline=False)
     embed.set_author(name="Lua Deobfuscator")
     embed.set_footer(text="Commands are available in the configured bot channel.")
     await interaction.response.send_message(embed=embed, allowed_mentions=discord.AllowedMentions.none(), ephemeral=False)
